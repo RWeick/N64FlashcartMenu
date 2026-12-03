@@ -424,11 +424,31 @@ static inline const char *format_boolean_type (bool bool_value) {
     return bool_value ? "On" : "Off";
 }
 
+static cic_type_t convert_boot_cic_type (rom_cic_type_t type) {
+    switch (type) {
+        case ROM_CIC_TYPE_5101: return CIC_5101;
+        case ROM_CIC_TYPE_5167: return CIC_5167;
+        case ROM_CIC_TYPE_6101: return CIC_6101;
+        case ROM_CIC_TYPE_7102: return CIC_7102;
+        case ROM_CIC_TYPE_x102: return CIC_x102;
+        case ROM_CIC_TYPE_x103: return CIC_x103;
+        case ROM_CIC_TYPE_x105: return CIC_x105;
+        case ROM_CIC_TYPE_x106: return CIC_x106;
+        case ROM_CIC_TYPE_8301: return CIC_8301;
+        case ROM_CIC_TYPE_8302: return CIC_8302;
+        case ROM_CIC_TYPE_8303: return CIC_8303;
+        case ROM_CIC_TYPE_8401: return CIC_8401;
+        case ROM_CIC_TYPE_8501: return CIC_8501;
+        default: return CIC_UNKNOWN;
+    }
+}
+
 // Forward declarations for default selection helpers (defined after context menu structs)
 static int get_rom_cic_override_current_selection (menu_t *menu);
 static int get_rom_save_override_current_selection (menu_t *menu);
 static int get_rom_tv_override_current_selection (menu_t *menu);
 static int get_rom_cheat_override_current_selection (menu_t *menu);
+static int get_rom_gameshark_current_selection (menu_t *menu);
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static int get_rom_patch_override_current_selection (menu_t *menu);
 #endif
@@ -499,6 +519,23 @@ static void set_cheat_option(menu_t *menu, void *arg) {
         }
         menu->browser.reload = true;
     }
+}
+
+static void set_gameshark_option (menu_t *menu, void *arg) {
+    bool enabled = (bool) arg;
+    rom_err_t err = ROM_OK;
+    if (enabled) {
+        err = rom_config_setting_set_gameshark_path(
+            menu->load.rom_path, &menu->load.rom_info, "");
+    }
+    if (err == ROM_OK) {
+        err = rom_config_setting_set_gameshark(
+            menu->load.rom_path, &menu->load.rom_info, enabled);
+    }
+    if (err != ROM_OK) {
+        menu_show_error(menu, convert_error_message(err));
+    }
+    menu->browser.reload = true;
 }
 
 static void open_datel_code_editor (menu_t *menu, void *arg) {
@@ -722,6 +759,14 @@ static component_context_menu_t set_cheat_options_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static component_context_menu_t set_gameshark_options_menu = {
+    .get_default_selection = get_rom_gameshark_current_selection,
+    .list = {
+    { .text = "Automatic CIC firmware", .action = set_gameshark_option, .arg = (void *) (true)},
+    { .text = "Disabled", .action = set_gameshark_option, .arg = (void *) (false)},
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static component_context_menu_t set_patcher_options_menu = {
     .get_default_selection = get_rom_patch_override_current_selection,
@@ -750,6 +795,7 @@ static component_context_menu_t options_context_menu = { .list = {
     { .text = "Set ROM to autoload", .action = set_autoload_type },
 #endif
     { .text = "Use Cheats", .submenu = &set_cheat_options_menu },
+    { .text = "Boot through GameShark", .submenu = &set_gameshark_options_menu },
     { .text = "Datel Code Editor", .action = open_datel_code_editor },
 #ifdef FEATURE_PATCHER_GUI_ENABLED
     { .text = "Use Patches", .submenu = &set_patcher_options_menu },
@@ -802,6 +848,12 @@ static int get_rom_cheat_override_current_selection (menu_t *menu) {
     return find_menu_item_index_by_arg(
         &set_cheat_options_menu,
         (void *) (menu->load.rom_info.settings.cheats_enabled ? true : false));
+}
+
+static int get_rom_gameshark_current_selection (menu_t *menu) {
+    return find_menu_item_index_by_arg(
+        &set_gameshark_options_menu,
+        (void *) (menu->load.rom_info.settings.gameshark_enabled ? true : false));
 }
 
 #ifdef FEATURE_PATCHER_GUI_ENABLED
@@ -1180,6 +1232,10 @@ static void load (menu_t *menu) {
     menu->next_mode = MENU_MODE_BOOT;
 
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
+    menu->boot_params->force_cic_type =
+        menu->load.rom_info.settings.gameshark_enabled;
+    menu->boot_params->cic_type = convert_boot_cic_type(
+        rom_info_get_cic_type(&menu->load.rom_info));
     menu->boot_params->detect_cic_seed = rom_info_get_cic_seed(&menu->load.rom_info, &menu->boot_params->cic_seed);
     switch (rom_info_get_tv_type(&menu->load.rom_info)) {
         case ROM_TV_TYPE_PAL: menu->boot_params->tv_type = BOOT_TV_TYPE_PAL; break;
@@ -1191,7 +1247,8 @@ static void load (menu_t *menu) {
     // Handle cheat codes only if Expansion Pak is present, cheats are enabled, and the
     // user didn't choose to launch without them for this one boot (see
     // confirm_launch_without_cheats()).
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
+    if (!menu->load.rom_info.settings.gameshark_enabled && is_memory_expanded() &&
+        menu->load.rom_info.settings.cheats_enabled &&
         !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path)) {
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);

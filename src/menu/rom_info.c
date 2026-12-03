@@ -790,6 +790,8 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->settings.cheats_enabled = false;
     rom_info->settings.patches_enabled = false;
     rom_info->settings.clear_rdram_enabled = false;
+    rom_info->settings.gameshark_enabled = false;
+    rom_info->settings.gameshark_rom_path = strdup("");
 }
 
 /**
@@ -1550,6 +1552,8 @@ void rom_info_free_meta(rom_info_t *rom_info) {
         rom_info->meta.screenshots[i] = NULL;
     }
     rom_info->meta.screenshot_count = 0;
+    free(rom_info->settings.gameshark_rom_path);
+    rom_info->settings.gameshark_rom_path = NULL;
 }
 
 static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
@@ -1562,12 +1566,16 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     rom_info->boot_override.cic = false;
     rom_info->boot_override.save = false;
     rom_info->boot_override.tv = false;
+    rom_info->settings.gameshark_enabled = false;
 
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
         rom_info->settings.patches_enabled = ini_get_bool(rom_config_ini, "", "patches_enabled", false);
         rom_info->settings.clear_rdram_enabled = ini_get_bool(rom_config_ini, "", "clear_rdram_enabled", false);
+        rom_info->settings.gameshark_enabled = ini_get_bool(rom_config_ini, "gameshark", "enabled", false);
+        replace_owned_string(&rom_info->settings.gameshark_rom_path,
+            ini_get_string(rom_config_ini, "gameshark", "firmware", ""));
         
         // overrides
         rom_info->boot_override.cic_type = ini_get_int(rom_config_ini, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
@@ -1629,6 +1637,39 @@ static rom_err_t save_rom_config_setting_to_file (path_t *path, const char *type
 
     path_free(rom_info_path);
 
+    return ROM_OK;
+}
+
+static rom_err_t save_rom_config_string_to_file (path_t *path, const char *type,
+        const char *id, const char *value) {
+    path_t *rom_info_path = path_clone(path);
+    path_ext_replace(rom_info_path, "ini");
+
+    ini_t *rom_config_ini = ini_try_load(path_get(rom_info_path));
+    if (!rom_config_ini) {
+        path_free(rom_info_path);
+        return ROM_ERR_SAVE_IO;
+    }
+
+    if (value == NULL || value[0] == '\0') {
+        ini_delete_key(rom_config_ini, type, id);
+    } else {
+        ini_set_string(rom_config_ini, type, id, value);
+    }
+
+    bool empty = ini_is_empty(rom_config_ini);
+    if (!empty && !ini_save(rom_config_ini, path_get(rom_info_path))) {
+        path_free(rom_info_path);
+        ini_free(rom_config_ini);
+        return ROM_ERR_SAVE_IO;
+    }
+    ini_free(rom_config_ini);
+
+    if (empty && remove(path_get(rom_info_path)) && (errno != ENOENT)) {
+        path_free(rom_info_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    path_free(rom_info_path);
     return ROM_OK;
 }
 
@@ -1711,6 +1752,21 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
 rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.clear_rdram_enabled = enabled;
     return save_rom_config_setting_to_file(path, "", "clear_rdram_enabled", enabled, false);
+}
+
+rom_err_t rom_config_setting_set_gameshark (path_t *path, rom_info_t *rom_info, bool enabled) {
+    rom_info->settings.gameshark_enabled = enabled;
+    return save_rom_config_setting_to_file(path, "gameshark", "enabled", enabled, false);
+}
+
+rom_err_t rom_config_setting_set_gameshark_path (path_t *path, rom_info_t *rom_info,
+        const char *firmware_path) {
+    if (!replace_owned_string(&rom_info->settings.gameshark_rom_path,
+            firmware_path ? firmware_path : "")) {
+        return ROM_ERR_SAVE_IO;
+    }
+    return save_rom_config_string_to_file(path, "gameshark", "firmware",
+                                          firmware_path);
 }
 
 #ifdef FEATURE_PATCHER_GUI_ENABLED

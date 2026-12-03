@@ -525,11 +525,19 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void set_gameshark_directory (menu_t *menu, void *arg) {
+    free(menu->settings.gameshark_directory);
+    menu->settings.gameshark_directory =
+        strdup(strip_fs_prefix(path_get(menu->browser.directory)));
+    settings_save(&menu->settings);
+}
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "Show entry properties", .action = show_properties },
         { .text = "Delete selected entry", .action = delete_entry },
         { .text = "Set current directory as default", .action = set_default_directory },
+        { .text = "Set as GameShark firmware folder", .action = set_gameshark_directory },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };

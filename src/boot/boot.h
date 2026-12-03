@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "cic.h"
 
 /** @brief Boot device type enumeration */
 typedef enum {
@@ -38,6 +39,8 @@ typedef struct {
     bool detect_cic_seed; /**< Flag to detect CIC seed */
     uint32_t *cheat_list; /**< Pointer to the cheat list */
     bool clear_rdram; /**< Zero RDRAM before handing off to IPL3 */
+    bool force_cic_type; /**< Use cic_type instead of re-reading the visible IPL3 */
+    cic_type_t cic_type; /**< Downstream game's CIC when an interposer ROM is visible */
 } boot_params_t;
 
 /**

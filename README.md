@@ -8,6 +8,15 @@
 An open source menu for N64 flashcarts that aims to support as many as possible.  
 This menu is not affiliated with any particular flashcart and does not necessarily expose all possible firmware features.
 
+> [!IMPORTANT]
+> This fork's `gameshark-support` branch can boot games through real GameShark
+> firmware on SummerCart64. It requires the matching SummerCart64 FPGA and
+> controller firmware from
+> [`RWeick/summercart64`](https://github.com/RWeick/summercart64/tree/gameshark-support);
+> upstream or stock SummerCart64 firmware does not provide this feature. See
+> [GameShark firmware on SummerCart64](./docs/23_gameshark_firmware.md) for setup,
+> limitations, and the difference from the menu's built-in Datel cheat engine.
+
 > [!TIP]
 > Help sponsor development [NetworkFusion on Ko-Fi](https://ko-fi.com/networkfusion). Or submit your Pull Request.
 
@@ -48,6 +57,7 @@ The current state of support is:
 * N64 ROM fast reboot option (on reset).
 * ROM history and favorites.  
 * ROM Datel code editor.
+* Boots through writable GameShark firmware on a modified SummerCart64.
 * Zip archive browsing and file extraction.
 * Controller Pak backup and restore (including individual notes).
 * Game art image switching.

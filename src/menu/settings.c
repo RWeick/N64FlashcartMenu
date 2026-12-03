@@ -15,6 +15,7 @@ static settings_t init = {
     .force_progressive_scan = false,
     .show_protected_entries = false,
     .default_directory = "/",
+    .gameshark_directory = "/menu/gameshark",
     .use_saves_folder = true,
     .show_saves_folder = false,
     .show_save_files = false,
@@ -61,6 +62,8 @@ void settings_load (settings_t *settings) {
     settings->show_protected_entries = ini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
     free(settings->default_directory);
     settings->default_directory = strdup(ini_get_string(ini, "menu", "default_directory", init.default_directory));
+    free(settings->gameshark_directory);
+    settings->gameshark_directory = strdup(ini_get_string(ini, "gameshark", "directory", init.gameshark_directory));
     settings->use_saves_folder = ini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = ini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
     settings->show_save_files = ini_get_bool(ini, "menu", "show_save_files", init.show_save_files);
@@ -104,6 +107,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
     ini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);
+    ini_set_string(ini, "gameshark", "directory", settings->gameshark_directory);
     ini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     ini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
     ini_set_bool(ini, "menu", "show_save_files", settings->show_save_files);

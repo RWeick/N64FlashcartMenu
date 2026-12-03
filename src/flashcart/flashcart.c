@@ -101,6 +101,7 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .deinit = NULL,
     .has_feature = dummy_has_feature,
     .load_rom = dummy_load_rom,
+    .load_gameshark = NULL,
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
     .load_64dd_ipl = NULL,
@@ -252,6 +253,18 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = false;
 
     return err;
+}
+
+flashcart_err_t flashcart_load_gameshark (char *firmware_path, flashcart_progress_callback_t *progress) {
+    if (firmware_path == NULL) {
+        return flashcart->load_gameshark
+            ? flashcart->load_gameshark(NULL, progress)
+            : FLASHCART_OK;
+    }
+    if (!flashcart->load_gameshark) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+    return flashcart->load_gameshark(firmware_path, progress);
 }
 
 /**

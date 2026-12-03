@@ -196,6 +196,8 @@ typedef struct {
         bool cheats_enabled;        /**< Cheats enabled */
         bool patches_enabled;       /**< Patches enabled */
         bool clear_rdram_enabled;   /**< Zero RDRAM before boot (workaround for ROMs with incomplete BSS init) */
+        bool gameshark_enabled;     /**< Boot through recovered GameShark hardware */
+        char *gameshark_rom_path;   /**< Optional per-ROM firmware override; empty selects by CIC */
     } settings;                     /**< The ROM settings */
 
     struct {
@@ -329,6 +331,9 @@ void rom_info_free_meta(rom_info_t *rom_info);
  * @return rom_err_t Error code
  */
 rom_err_t rom_config_override_tv_type(path_t *path, rom_info_t *rom_info, rom_tv_type_t tv_type);
+
+rom_err_t rom_config_setting_set_gameshark(path_t *path, rom_info_t *rom_info, bool enabled);
+rom_err_t rom_config_setting_set_gameshark_path(path_t *path, rom_info_t *rom_info, const char *firmware_path);
 
 /**
  * @brief Set the cheats setting for the ROM.

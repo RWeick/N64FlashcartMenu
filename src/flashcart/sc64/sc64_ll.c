@@ -33,6 +33,7 @@ typedef enum {
     CMD_ID_DISK_MAPPING_SET     = 'D',
     CMD_ID_WRITEBACK_PENDING    = 'w',
     CMD_ID_WRITEBACK_SD_INFO    = 'W',
+    CMD_ID_GAMESHARK_WRITEBACK_SD_INFO = 'G',
     CMD_ID_FLASH_WAIT_BUSY      = 'p',
     CMD_ID_FLASH_ERASE_BLOCK    = 'P',
     CMD_ID_DIAGNOSTIC_GET       = '%',
@@ -186,6 +187,14 @@ sc64_error_t sc64_ll_writeback_pending (bool *pending) {
 sc64_error_t sc64_ll_writeback_enable (void *address) {
     sc64_cmd_t cmd = {
         .id = CMD_ID_WRITEBACK_SD_INFO,
+        .arg = { (uint32_t) (address) }
+    };
+    return sc64_ll_execute_cmd(&cmd);
+}
+
+sc64_error_t sc64_ll_gameshark_writeback_enable (void *address) {
+    sc64_cmd_t cmd = {
+        .id = CMD_ID_GAMESHARK_WRITEBACK_SD_INFO,
         .arg = { (uint32_t) (address) }
     };
     return sc64_ll_execute_cmd(&cmd);

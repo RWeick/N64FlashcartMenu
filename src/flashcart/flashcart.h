@@ -32,7 +32,8 @@ typedef enum {
     FLASHCART_FEATURE_DIAGNOSTIC_DATA, /**< Diagnostic data support */
     FLASHCART_FEATURE_BIOS_UPDATE_FROM_MENU, /**< BIOS update from menu support */
     FLASHCART_FEATURE_SAVE_WRITEBACK, /**< Save writeback support */
-    FLASHCART_FEATURE_ROM_REBOOT_FAST /**< Fast ROM reboot support */
+    FLASHCART_FEATURE_ROM_REBOOT_FAST, /**< Fast ROM reboot support */
+    FLASHCART_FEATURE_GAMESHARK /**< Recovered GameShark hardware support */
 } flashcart_features_t;
 
 /** @brief Flashcart save type enumeration */
@@ -86,6 +87,8 @@ typedef struct {
     flashcart_firmware_version_t (*get_firmware_version) (void);
     /** @brief The flashcart ROM load function */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
+    /** Load a writable GameShark image, or disable it when path is NULL. */
+    flashcart_err_t (*load_gameshark) (char *firmware_path, flashcart_progress_callback_t *progress);
     /** @brief The flashcart file load function */
     flashcart_err_t (*load_file) (char *file_path, uint32_t rom_offset, uint32_t file_offset);
     /** @brief The flashcart save file load function */
@@ -155,6 +158,9 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void);
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress);
+
+/** Load and arm a writable GameShark firmware image. */
+flashcart_err_t flashcart_load_gameshark (char *firmware_path, flashcart_progress_callback_t *progress);
 
 /**
  * @brief Load a file onto the flashcart.

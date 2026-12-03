@@ -53,7 +53,8 @@ typedef enum {
     CFG_ID_DD_DISK_STATE, /**< Disk Drive disk state config */
     CFG_ID_BUTTON_STATE, /**< Button state config */
     CFG_ID_BUTTON_MODE, /**< Button mode config */
-    CFG_ID_ROM_EXTENDED_ENABLE /**< ROM extended enable config */
+    CFG_ID_ROM_EXTENDED_ENABLE, /**< ROM extended enable config */
+    CFG_ID_GAMESHARK_ENABLE /**< Recovered GameShark mode config */
 } sc64_cfg_id_t;
 
 /** @brief The SC64 Disk Drive Mode Enumeration. */
@@ -190,6 +191,9 @@ sc64_error_t sc64_ll_writeback_pending(bool *pending);
  * @return sc64_error_t Error code.
  */
 sc64_error_t sc64_ll_writeback_enable(void *address);
+
+/** Enable reset-safe SD writeback for the 1 MiB GameShark SDRAM image. */
+sc64_error_t sc64_ll_gameshark_writeback_enable(void *address);
 
 /**
  * @brief Wait for flash to be not busy.

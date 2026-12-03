@@ -40,7 +40,9 @@ static cic_type_t boot_detect_cic (boot_params_t *params) {
  * @param params Boot configuration and state. Fields read include device_type, tv_type, detect_cic_seed, and cheat_list. On return this function may modify params->tv_type (when passthrough normalization is applied) and params->cic_seed (when detect_cic_seed is true).
  */
 void boot (boot_params_t *params) {
-    cic_type_t cic_type = boot_detect_cic(params);
+    cic_type_t cic_type = params->force_cic_type
+        ? params->cic_type
+        : boot_detect_cic(params);
 
     if (params->detect_cic_seed) {
         params->cic_seed = cic_get_seed(cic_type);

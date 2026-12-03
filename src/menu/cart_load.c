@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <stdio.h>
 #include <string.h>
 #include <libdragon.h>
 #include "cart_load.h"
@@ -78,6 +79,8 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_OK: return "Cart load OK";
         case CART_LOAD_ERR_ROM_LOAD_FAIL: return "Error occured during ROM loading";
         case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "Error occured during save loading";
+        case CART_LOAD_ERR_GAMESHARK_NOT_FOUND: return "No GameShark firmware matches this game's CIC";
+        case CART_LOAD_ERR_GAMESHARK_LOAD_FAIL: return "Error loading writable GameShark firmware";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "Error occured during boot mode setting";
         case CART_LOAD_ERR_64DD_PRESENT: return "64DD accessory is connected to the N64";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "Required 64DD IPL file was not found";
@@ -93,6 +96,82 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
     }
 }
 
+static path_t *resolve_gameshark_firmware (menu_t *menu) {
+    char *override = menu->load.rom_info.settings.gameshark_rom_path;
+    if (override && override[0] != '\0') {
+        path_t *path = path_init(menu->storage_prefix, override);
+        if (file_exists(path_get(path))) {
+            return path;
+        }
+        path_free(path);
+        return NULL;
+    }
+
+    path_t *directory = path_init(menu->storage_prefix,
+                                  menu->settings.gameshark_directory);
+    rom_cic_type_t cic = rom_info_get_cic_type(&menu->load.rom_info);
+    bool pal = (rom_info_get_tv_type(&menu->load.rom_info) == ROM_TV_TYPE_PAL);
+    int cic_names[2] = { (int) cic, 0 };
+    unsigned int cic_name_count = 1;
+
+    /* The menu database groups region-paired IPL3 variants together.  Try
+     * the exact regional chip name first, then its paired alias. */
+    switch (cic) {
+        case ROM_CIC_TYPE_x102:
+            cic_names[0] = pal ? 7101 : 6102;
+            cic_names[1] = pal ? 6102 : 7101;
+            cic_name_count = 2;
+            break;
+        case ROM_CIC_TYPE_x103:
+            cic_names[0] = pal ? 7103 : 6103;
+            cic_names[1] = pal ? 6103 : 7103;
+            cic_name_count = 2;
+            break;
+        case ROM_CIC_TYPE_x105:
+            cic_names[0] = pal ? 7105 : 6105;
+            cic_names[1] = pal ? 6105 : 7105;
+            cic_name_count = 2;
+            break;
+        case ROM_CIC_TYPE_x106:
+            cic_names[0] = pal ? 7106 : 6106;
+            cic_names[1] = pal ? 6106 : 7106;
+            cic_name_count = 2;
+            break;
+        default:
+            break;
+    }
+
+    const char *extensions[] = { "bin", "rom", "z64", "n64" };
+    char filename[32];
+
+    for (unsigned int name = 0; name < cic_name_count; name++) {
+        for (unsigned int i = 0;
+                i < sizeof(extensions) / sizeof(extensions[0]); i++) {
+            snprintf(filename, sizeof(filename), "%d.%s",
+                     cic_names[name], extensions[i]);
+            path_t *candidate = path_clone_push(directory, filename);
+            if (file_exists(path_get(candidate))) {
+                path_free(directory);
+                return candidate;
+            }
+            path_free(candidate);
+        }
+    }
+
+    for (unsigned int i = 0; i < sizeof(extensions) / sizeof(extensions[0]); i++) {
+        snprintf(filename, sizeof(filename), "default.%s", extensions[i]);
+        path_t *candidate = path_clone_push(directory, filename);
+        if (file_exists(path_get(candidate))) {
+            path_free(directory);
+            return candidate;
+        }
+        path_free(candidate);
+    }
+
+    path_free(directory);
+    return NULL;
+}
+
 /**
  * @brief Load an N64 ROM and its save file.
  * 
@@ -105,6 +184,31 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
 
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
+
+    if (menu->load.rom_info.settings.gameshark_enabled) {
+        if (!flashcart_has_feature(FLASHCART_FEATURE_GAMESHARK)) {
+            path_free(path);
+            return CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED;
+        }
+        path_t *gameshark_path = resolve_gameshark_firmware(menu);
+        if (!gameshark_path) {
+            path_free(path);
+            return CART_LOAD_ERR_GAMESHARK_NOT_FOUND;
+        }
+        menu->flashcart_err = flashcart_load_gameshark(
+            path_get(gameshark_path), progress);
+        path_free(gameshark_path);
+        if (menu->flashcart_err != FLASHCART_OK) {
+            path_free(path);
+            return CART_LOAD_ERR_GAMESHARK_LOAD_FAIL;
+        }
+    } else {
+        menu->flashcart_err = flashcart_load_gameshark(NULL, NULL);
+        if (menu->flashcart_err != FLASHCART_OK) {
+            path_free(path);
+            return CART_LOAD_ERR_GAMESHARK_LOAD_FAIL;
+        }
+    }
 
     menu->flashcart_err = flashcart_load_rom(path_get(path), byte_swap, progress);
     if (menu->flashcart_err != FLASHCART_OK) {

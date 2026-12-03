@@ -24,6 +24,10 @@ typedef enum {
     CART_LOAD_ERR_ROM_LOAD_FAIL,
     /** @brief Failed to load the save correctly. */
     CART_LOAD_ERR_SAVE_LOAD_FAIL,
+    /** @brief No GameShark firmware matched the selected game's CIC. */
+    CART_LOAD_ERR_GAMESHARK_NOT_FOUND,
+    /** @brief Failed to load or prepare the writable GameShark image. */
+    CART_LOAD_ERR_GAMESHARK_LOAD_FAIL,
     /** @brief Failed to set the next boot mode. */
     CART_LOAD_ERR_BOOT_MODE_FAIL,
     /** @brief The 64DD is available for use. */

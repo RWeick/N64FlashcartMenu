@@ -24,10 +24,18 @@
 #define EXTENDED_ADDRESS            (0x14000000)
 #define SHADOW_ADDRESS              (0x1FFC0000)
 #define EEPROM_ADDRESS              (0x1FFE2000)
+#define GAMESHARK_TABLE_ADDRESS     (0x13EDE000)
+#define GAMESHARK_ADDRESS           (0x13EE0000)
+#define GAMESHARK_SIZE              (MiB(1))
+#define GAMESHARK_SECTOR_COUNT      (GAMESHARK_SIZE / 512)
+#define GAMESHARK_TABLE_SIZE        (GAMESHARK_SECTOR_COUNT * sizeof(uint32_t))
+#define GAMESHARK_MAX_GAME_SIZE     (MiB(64) - MiB(1) - KiB(128) - GAMESHARK_TABLE_SIZE)
 
 #define SUPPORTED_MAJOR_VERSION     (2)
-#define SUPPORTED_MINOR_VERSION     (18)
-#define SUPPORTED_REVISION          (0)
+#define SUPPORTED_MINOR_VERSION     (20)
+#define SUPPORTED_REVISION          (3)
+
+static bool gameshark_prepared = false;
 
 #define DISK_MAPPING_ROM_OFFSET     (0x02000000)
 #define DISK_MAX_SECTORS            (126820)
@@ -302,6 +310,7 @@ static flashcart_err_t sc64_init (void) {
         { CFG_ID_DD_DISK_STATE, DISK_STATE_EJECTED },
         { CFG_ID_BUTTON_MODE, BUTTON_MODE_NONE },
         { CFG_ID_ROM_EXTENDED_ENABLE, false },
+        { CFG_ID_GAMESHARK_ENABLE, false },
     };
 
     for (unsigned int i = 0; i < sizeof(default_config) / sizeof(default_config[0]); i++) {
@@ -309,6 +318,8 @@ static flashcart_err_t sc64_init (void) {
             return FLASHCART_ERR_INT;
         }
     }
+
+    gameshark_prepared = false;
 
     return FLASHCART_OK;
 }
@@ -320,6 +331,11 @@ static flashcart_err_t sc64_init (void) {
  */
 static flashcart_err_t sc64_deinit (void) {
     sc64_ll_set_config(CFG_ID_ROM_WRITE_ENABLE, false);
+
+    if (sc64_ll_set_config(CFG_ID_GAMESHARK_ENABLE,
+                           gameshark_prepared) != SC64_OK) {
+        return FLASHCART_ERR_INT;
+    }
 
     sc64_ll_lock();
 
@@ -342,6 +358,7 @@ static bool sc64_has_feature (flashcart_features_t feature) {
         case FLASHCART_FEATURE_DIAGNOSTIC_DATA: return true;
         case FLASHCART_FEATURE_SAVE_WRITEBACK: return true;
         case FLASHCART_FEATURE_ROM_REBOOT_FAST: return true;
+        case FLASHCART_FEATURE_GAMESHARK: return true;
         default: return false;
     }
 }
@@ -364,6 +381,11 @@ static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callbac
     fatfs_fix_file_size(&fil);
 
     size_t rom_size = f_size(&fil);
+
+    if (gameshark_prepared && rom_size > GAMESHARK_MAX_GAME_SIZE) {
+        f_close(&fil);
+        return FLASHCART_ERR_LOAD;
+    }
 
     if (rom_size > MiB(78)) {
         f_close(&fil);
@@ -431,6 +453,100 @@ static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callbac
         return FLASHCART_ERR_LOAD;
     }
 
+    return FLASHCART_OK;
+}
+
+/**
+ * Load a writable GameShark image into its reserved SDRAM window.  Short
+ * dumps (including common 256 KiB dumps) are expanded in place with erased
+ * 0xFF bytes so every emulated SST sector has a real SD-card destination.
+ */
+static flashcart_err_t sc64_load_gameshark (char *firmware_path, flashcart_progress_callback_t *progress) {
+    gameshark_prepared = false;
+
+    if (sc64_ll_set_config(CFG_ID_GAMESHARK_ENABLE, false) != SC64_OK) {
+        return FLASHCART_ERR_INT;
+    }
+    if (firmware_path == NULL) {
+        return FLASHCART_OK;
+    }
+
+    FIL fil;
+    UINT transferred;
+    if (f_open(&fil, strip_fs_prefix(firmware_path), FA_READ | FA_WRITE) != FR_OK) {
+        return FLASHCART_ERR_LOAD;
+    }
+
+    size_t original_size = f_size(&fil);
+    if (original_size == 0 || original_size > GAMESHARK_SIZE) {
+        f_close(&fil);
+        return FLASHCART_ERR_LOAD;
+    }
+
+    /* Refuse to resize an unrelated or byte-swapped file in place. */
+    uint8_t header[4];
+    if (f_read(&fil, header, sizeof(header), &transferred) != FR_OK ||
+        transferred != sizeof(header) ||
+        header[0] != 0x80 || header[1] != 0x37 ||
+        header[2] != 0x12 || header[3] != 0x40) {
+        f_close(&fil);
+        return FLASHCART_ERR_LOAD;
+    }
+
+    if (original_size < GAMESHARK_SIZE) {
+        static const uint8_t erased[512] = { [0 ... 511] = 0xFF };
+        if (f_lseek(&fil, original_size) != FR_OK) {
+            f_close(&fil);
+            return FLASHCART_ERR_LOAD;
+        }
+        size_t remaining = GAMESHARK_SIZE - original_size;
+        while (remaining > 0) {
+            UINT block = (UINT) MIN(remaining, sizeof(erased));
+            if (f_write(&fil, erased, block, &transferred) != FR_OK ||
+                transferred != block) {
+                f_close(&fil);
+                return FLASHCART_ERR_LOAD;
+            }
+            remaining -= block;
+        }
+        if (f_sync(&fil) != FR_OK) {
+            f_close(&fil);
+            return FLASHCART_ERR_LOAD;
+        }
+    }
+
+    fatfs_fix_file_size(&fil);
+    if (f_lseek(&fil, 0) != FR_OK) {
+        f_close(&fil);
+        return FLASHCART_ERR_LOAD;
+    }
+    for (size_t offset = 0; offset < GAMESHARK_SIZE; offset += KiB(128)) {
+        size_t block = MIN(GAMESHARK_SIZE - offset, KiB(128));
+        if (f_read(&fil, (void *) (GAMESHARK_ADDRESS + offset),
+                   block, &transferred) != FR_OK || transferred != block) {
+            f_close(&fil);
+            return FLASHCART_ERR_LOAD;
+        }
+        if (progress) {
+            progress((offset + block) / (float) GAMESHARK_SIZE);
+        }
+    }
+    if (f_close(&fil) != FR_OK) {
+        return FLASHCART_ERR_LOAD;
+    }
+
+    if (fatfs_get_file_sectors(firmware_path,
+                               (uint32_t *) GAMESHARK_TABLE_ADDRESS,
+                               ADDRESS_TYPE_PI,
+                               GAMESHARK_SECTOR_COUNT)) {
+        return FLASHCART_ERR_LOAD;
+    }
+    if (sc64_ll_gameshark_writeback_enable(
+            (void *) GAMESHARK_TABLE_ADDRESS) != SC64_OK) {
+        return FLASHCART_ERR_INT;
+    }
+
+    gameshark_prepared = true;
     return FLASHCART_OK;
 }
 
@@ -775,6 +891,7 @@ static flashcart_t flashcart_sc64 = {
     .has_feature = sc64_has_feature,
     .get_firmware_version = sc64_get_firmware_version,
     .load_rom = sc64_load_rom,
+    .load_gameshark = sc64_load_gameshark,
     .load_file = sc64_load_file,
     .load_save = sc64_load_save,
     .load_64dd_ipl = sc64_load_64dd_ipl,
